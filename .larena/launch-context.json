@@ -46,7 +46,8 @@
     "src/Contracts/AuditOnBehalf.php",
     "src/Sinks/DatabaseAuditSink.php",
     "resources/lang/ru/operations.php",
-    "scripts/check-delivery-manifest.php"
+    "scripts/check-delivery-manifest.php",
+    ".github/workflows/larena-package-ci.yml"
   ],
   "forbidden_files": [
     "database/*",
@@ -118,6 +119,7 @@
     "src/Providers/AuditServiceProvider.php",
     "tests/Feature/AuditHistoryEntriesTest.php",
     "src/Contracts/AuditOnBehalf.php",
-    "src/Sinks/DatabaseAuditSink.php"
+    "src/Sinks/DatabaseAuditSink.php",
+    ".github/workflows/larena-package-ci.yml"
   ]
 }
