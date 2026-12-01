@@ -32,7 +32,8 @@
     "resources/lang/ru/admin.php",
     "src/Http/Controllers/AuditHistoryAdminController.php",
     "src/ReadModel/AuditHistoryReader.php",
-    "tests/Feature/AuditHistoryEntriesTest.php"
+    "tests/Feature/AuditHistoryEntriesTest.php",
+    ".github/workflows/larena-package-ci.yml"
   ],
   "forbidden_behavior": [
     "changing how audit records, reads, redacts or pipelines events",
