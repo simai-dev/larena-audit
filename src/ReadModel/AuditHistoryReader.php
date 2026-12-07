@@ -49,13 +49,18 @@ final readonly class AuditHistoryReader
 
     /**
      * The history's events (larena/admin «История», PX-50): the work done — every family the history shows less the
-     * sign-ins and access decisions — or, with $security, those alone; newest first, at most $limit.
+     * sign-ins and access decisions — or, with $security, those alone; newest first, at most $limit. With $subject, the
+     * events of that one object only, read by it: a section's «История» is no filter over the newest events of the whole
+     * site, which a busy site fills with others (architect, К1 п.4 on test 1.7.57: the section's list was empty).
      *
      * @return list<array<string, mixed>>
      */
-    public function history(bool $security = false, int $limit = 100): array
+    public function history(bool $security = false, int $limit = 100, ?string $subject = null): array
     {
         $query = $this->connection->table('larena_audit_events');
+        if ($subject !== null && $subject !== '') {
+            $query->where('subject', $subject);
+        }
         if ($security) {
             $query->where(function ($query): void {
                 foreach (self::SECURITY_PREFIXES as $prefix) {
