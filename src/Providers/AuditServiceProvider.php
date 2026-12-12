@@ -74,8 +74,10 @@ final class AuditServiceProvider extends ServiceProvider
     }
 
     /**
-     * The declared event families, each a prefix that ends with a dot and a label: anything else is left out, so a
-     * mistyped declaration can never widen the history to every event.
+     * The declared event families, each a prefix with a label: anything else is left out, so a mistyped declaration can
+     * never widen the history to every event. A prefix ends with its separator, `env.` (dotted types) or `setting_`
+     * (underscored ones, as larena/setting's `setting_changed`), so a family never takes another that only starts with
+     * the same letters.
      *
      * @return list<array{prefix: string, label: string, words?: string}>
      */
@@ -85,7 +87,7 @@ final class AuditServiceProvider extends ServiceProvider
         foreach (is_array($declared) ? $declared : [] as $source) {
             $prefix = is_array($source) ? ($source['prefix'] ?? null) : null;
             $label = is_array($source) ? ($source['label'] ?? null) : null;
-            if (is_string($prefix) && preg_match('/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\.$/', $prefix) === 1 && is_string($label) && $label !== '') {
+            if (is_string($prefix) && preg_match('/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*[._]$/', $prefix) === 1 && is_string($label) && $label !== '') {
                 $words = $source['words'] ?? null;
                 $sources[] = ['prefix' => $prefix, 'label' => $label]
                     + (is_string($words) && preg_match('/\A[a-z][a-z0-9-]*::[a-z][a-z0-9_.]*\z/D', $words) === 1 ? ['words' => $words] : []);

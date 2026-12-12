@@ -143,9 +143,13 @@ final class AuditHistoryAdminTest extends TestCase
         // A package declares its family in its own provider; the audit package names none of them.
         config()->push('larena-audit.history_sources', ['prefix' => 'env.', 'label' => 'larena-audit::admin.title']);
         config()->push('larena-audit.history_sources', ['prefix' => 'every', 'label' => 'Wider than a family']);
+        // A family of underscored types closes with its underscore (larena/setting's `setting_`).
+        config()->push('larena-audit.history_sources', ['prefix' => 'setting_', 'label' => 'Settings']);
         app('translator')->addLines(['admin.title' => 'Server activity'], 'en', 'larena-audit');
         $this->insertEvent(1, 'env.person.owner_assigned', ['owner' => 'demo', 'token' => 'must-not-render'], 'larena/env', 'panel');
         $this->insertEvent(2, 'envelope.sealed', ['owner' => 'not-a-family'], 'larena/other', 'other');
+        $this->insertEvent(3, 'setting_changed', ['operation' => 'changed'], 'larena/setting', 'settings');
+        $this->insertEvent(4, 'settings_imported', ['owner' => 'not-the-family'], 'larena/other', 'other');
 
         $this->get('/admin/audit')->assertOk()
             ->assertSee('Server activity')
@@ -155,7 +159,9 @@ final class AuditHistoryAdminTest extends TestCase
             // `env.` is a family of its own: an event that only starts with the same letters stays out, and a
             // declaration without a closing dot is ignored.
             ->assertDontSee('envelope.sealed')
-            ->assertDontSee('Wider than a family');
+            ->assertDontSee('Wider than a family')
+            ->assertSee('setting_changed')
+            ->assertDontSee('settings_imported');
     }
 
     public function testStorageEventsHaveRussianLabels(): void
