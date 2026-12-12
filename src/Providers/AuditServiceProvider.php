@@ -74,14 +74,12 @@ final class AuditServiceProvider extends ServiceProvider
     }
 
     /**
-     * The declared event families, each a prefix that ends with a dot and a label: anything else is left out, so a
-     * mistyped declaration can never widen the history to every event.
+     * The declared event families, each a prefix with a label: anything else is left out, so a mistyped declaration can
+     * never widen the history to every event. A prefix ends with its separator, `env.` (dotted types) or `setting_`
+     * (underscored ones, as larena/setting's `setting_changed`), so a family never takes another that only starts with
+     * the same letters.
      *
      * @return list<array{prefix: string, label: string, words?: string}>
-     */
-    /**
-     * A family ends with its separator: `env.` (dotted types) or `setting_` (underscored ones, as larena/setting's
-     * `setting_changed`), so a declaration never takes another family that only starts with the same letters.
      */
     private static function historySources(mixed $declared): array
     {
