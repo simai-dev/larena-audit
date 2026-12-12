@@ -113,6 +113,34 @@ final class AuditHistoryEntriesTest extends TestCase
         self::assertSame('Другой пользователь', $entries[0]['actor']);
     }
 
+    public function testAScheduledPublicationSaysWhoScheduledIt(): void
+    {
+        $this->app->setLocale('ru');
+        $sink = new \Larena\Audit\Sinks\DatabaseAuditSink(DB::connection());
+        $event = static fn (array $payload): \Larena\Audit\Contracts\AuditEvent => \Larena\Audit\Contracts\AuditEvent::create(
+            sourcePackage: 'larena/storage', category: 'storage_record', type: 'storage.record.updated', actor: 'user:admin_identity:7',
+            subject: 'storage:record:9', severity: \Larena\Audit\Enums\AuditSeverity::Info,
+            retentionClass: \Larena\Audit\Enums\AuditRetentionClass::Operational, correlationId: 'c-'.count($payload),
+            occurredAt: new \DateTimeImmutable('2026-12-12 12:00:00'), payload: ['operation' => 'update'] + $payload,
+        );
+        $sink->write($event([\Larena\Audit\Contracts\AuditOnBehalf::FIELD => 'system:setting-schedule', \Larena\Audit\Contracts\AuditOnBehalf::ROLE => 'scheduled']));
+        $sink->write($event([\Larena\Audit\Contracts\AuditOnBehalf::FIELD => 'system:setting-schedule', \Larena\Audit\Contracts\AuditOnBehalf::ROLE => 'unknown_role', 'x' => 1]));
+        $names = new class implements \Larena\Audit\Contracts\AuditReferenceNames {
+            public function names(array $refs): array
+            {
+                return array_intersect_key(['system:setting-schedule' => 'Расписание публикаций', 'user:admin_identity:7' => 'Тест Вход'], array_flip($refs));
+            }
+        };
+        $entries = (new AuditHistoryPresenter($this->app->make('translator'), [$names]))->entries($this->app->make(AuditHistoryReader::class)->history());
+        $actors = array_column($entries, 'actor');
+        self::assertContains('Расписание публикаций (поставил в расписание Тест Вход)', $actors);
+        // A role without words is said as any action in someone's name.
+        self::assertContains('Расписание публикаций от имени Тест Вход', $actors);
+        $this->app->setLocale('en');
+        self::assertContains('Расписание публикаций (scheduled by Тест Вход)',
+            array_column((new AuditHistoryPresenter($this->app->make('translator'), [$names]))->entries($this->app->make(AuditHistoryReader::class)->history()), 'actor'));
+    }
+
     public function testARefusedRequestIsNotShownAsDone(): void
     {
         $presenter = $this->app->make(AuditHistoryPresenter::class);

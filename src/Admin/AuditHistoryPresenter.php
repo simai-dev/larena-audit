@@ -150,7 +150,17 @@ final readonly class AuditHistoryPresenter
             return $as;
         }
 
-        return $this->text('history.on_behalf', ['real' => $this->actorWords($real, $self, $names), 'as' => $names[$actor] ?? $as]);
+        $words = ['real' => $this->actorWords($real, $self, $names), 'as' => $names[$actor] ?? $as];
+        $role = $detail[\Larena\Audit\Contracts\AuditOnBehalf::ROLE] ?? null;
+        if (is_string($role) && preg_match('/\A[a-z][a-z_]{0,31}\z/', $role) === 1) {
+            $key = 'larena-audit::admin.history.on_behalf_roles.'.$role;
+            $line = $this->translator->get($key, $words);
+            if (is_string($line) && $line !== $key && $line !== '') {
+                return $line;
+            }
+        }
+
+        return $this->text('history.on_behalf', $words);
     }
 
     /** @param array<string, string> $names */

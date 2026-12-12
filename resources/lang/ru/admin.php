@@ -27,6 +27,10 @@ return [
         'someone' => 'Другой пользователь',
         'system' => 'Система',
         'on_behalf' => ':real от имени :as',
+        // What the real actor did for the person (AuditOnBehalf::ROLE).
+        'on_behalf_roles' => [
+            'scheduled' => ':real (поставил в расписание :as)',
+        ],
         'events' => [
             'storage_record_created' => 'Создана запись',
             'storage_record_updated' => 'Изменена запись',
