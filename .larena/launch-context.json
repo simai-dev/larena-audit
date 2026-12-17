@@ -48,7 +48,9 @@
     "resources/lang/ru/operations.php",
     "scripts/check-delivery-manifest.php",
     ".github/workflows/larena-package-ci.yml",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "src/Contracts/AuditHistoryArea.php",
+    "tests/Feature/AuditHistoryAreaTest.php"
   ],
   "forbidden_files": [
     "database/*",
@@ -122,6 +124,8 @@
     "src/Contracts/AuditOnBehalf.php",
     "src/Sinks/DatabaseAuditSink.php",
     ".github/workflows/larena-package-ci.yml",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "src/Contracts/AuditHistoryArea.php",
+    "tests/Feature/AuditHistoryAreaTest.php"
   ]
 }
