@@ -83,56 +83,105 @@ final class AuditServiceProvider extends ServiceProvider
      * The history of a person whose rights come only from a space (T-041): Access says whether the signed-in person is
      * limited to an area for the history's read right (EffectiveAccessReader::adminArea(), the roots of their node
      * grants whose role holds it, folded by AdminArea::nodes()), and the packages that own the objects say which of
-     * theirs lie in it (larena-audit.history_areas). Null where Access is not installed: then no right comes from a space.
+     * theirs lie in it (larena-audit.history_areas). Null where Access is neither installed nor bound: then no right
+     * can come from a space (a node grant is Access's). Answered once per request: «История» reads twice.
      *
      * @return (Closure(): ?list<string>)|null
      */
     private static function historyArea(Application $app): ?Closure
     {
         // Read by name: Access is suggested, not required.
-        $reader = 'Larena\\Access\\Runtime\\EffectiveAccessReader';
-        if (!class_exists($reader)) {
+        $reader = self::ACCESS_READER;
+        if (!class_exists($reader) && !$app->bound($reader)) {
             return null;
         }
+        // The person as Access names them at the check (AccessOperationAuthorizer): the entry's actor, else the signed-in
+        // user.
+        $actorOf = static function () use ($app): ?string {
+            $request = $app->bound('request') ? $app->make('request') : null;
+            if (!$request instanceof \Illuminate\Http\Request) {
+                return null;
+            }
+            $actor = trim((string) $request->attributes->get('larena_access_actor', ''));
+            if ($actor !== '') {
+                return $actor;
+            }
+            $user = $request->user();
+            $id = is_object($user) && method_exists($user, 'getAuthIdentifier') ? $user->getAuthIdentifier() : null;
 
-        return self::openSubjects(
-            // The person as Access names them at the check (AccessOperationAuthorizer): the entry's actor, else the
-            // signed-in user.
-            static function () use ($app): ?string {
-                $request = $app->bound('request') ? $app->make('request') : null;
-                if (!$request instanceof \Illuminate\Http\Request) {
-                    return null;
+            return is_scalar($id) && (string) $id !== '' ? 'user:'.(string) $id : null;
+        };
+        $limited = self::limitedByAccess($app);
+        $areas = static function () use ($app): array {
+            $areas = [];
+            $declared = $app->make(ConfigRepository::class)->get('larena-audit.history_areas', []);
+            foreach (is_array($declared) ? array_unique(array_filter($declared, 'is_string')) : [] as $class) {
+                // Only a class that implements the contract: a stale declaration of a removed package is skipped.
+                if (is_a($class, AuditHistoryArea::class, true)) {
+                    $areas[] = $app->make($class);
                 }
-                $actor = trim((string) $request->attributes->get('larena_access_actor', ''));
-                if ($actor !== '') {
-                    return $actor;
-                }
-                $user = $request->user();
-                $id = is_object($user) && method_exists($user, 'getAuthIdentifier') ? $user->getAuthIdentifier() : null;
+            }
 
-                return is_scalar($id) && (string) $id !== '' ? 'user:'.(string) $id : null;
-            },
-            static function (string $actor) use ($app, $reader): bool {
-                if (!$app->bound($reader)) {
-                    return false;
-                }
-                $area = $app->make($reader)->adminArea($actor, self::HISTORY_READ);
+            return $areas;
+        };
 
-                return !$area->whole && !$area->isEmpty();
-            },
-            static function () use ($app): array {
-                $areas = [];
-                $declared = $app->make(ConfigRepository::class)->get('larena-audit.history_areas', []);
-                foreach (is_array($declared) ? array_unique(array_filter($declared, 'is_string')) : [] as $class) {
-                    // Only a class that implements the contract: a stale declaration of a removed package is skipped.
-                    if (is_a($class, AuditHistoryArea::class, true)) {
-                        $areas[] = $app->make($class);
-                    }
-                }
+        return static function () use ($app, $actorOf, $limited, $areas): ?array {
+            $person = $actorOf();
+            $open = self::openSubjects(static fn (): ?string => $person, $limited, $areas);
+            $request = $app->bound('request') ? $app->make('request') : null;
+            if (!$request instanceof \Illuminate\Http\Request) {
+                return $open();
+            }
+            // Once per request and person: «История» reads the list and the security events apart, through readers made
+            // anew each time. Kept on the request, so it ends with it.
+            $answers = $request->attributes->get(self::OPEN_SUBJECTS_KEY);
+            $answers = is_array($answers) ? $answers : [];
+            if (!array_key_exists($person ?? '', $answers)) {
+                $answers[$person ?? ''] = $open();
+                $request->attributes->set(self::OPEN_SUBJECTS_KEY, $answers);
+            }
+            $answer = $answers[$person ?? ''];
 
-                return $areas;
-            },
-        );
+            return is_array($answer) ? array_values(array_filter($answer, 'is_string')) : null;
+        };
+    }
+
+    /** Where a request keeps the subjects open to its person (historyArea()). */
+    private const string OPEN_SUBJECTS_KEY = 'larena_audit_open_subjects';
+
+    /** Access's reader of a person's admin area, read by name. */
+    public const string ACCESS_READER = 'Larena\\Access\\Runtime\\EffectiveAccessReader';
+
+    /** Access's reader of node grants, read by name. */
+    public const string ACCESS_NODE_GRANTS = 'Larena\\Access\\Contracts\\NodeGrantReader';
+
+    /**
+     * Whether a person reads the history in an area only, by Access: not when a role of theirs on the whole site holds
+     * the history's read right (the area is whole); yes when the area has nodes; and yes, with nothing open, when the
+     * area is empty while a node grant holds the right — a grant whose plane cannot be read leaves no root, yet the
+     * right's check still passes through it, so the history must fail closed, not open (security review of T-041,
+     * B-2). An area that is empty with no grant holding the right is not limited: the right's own check refuses or
+     * decides (a configured test actor). Access installed but not bound: limited, with nothing open.
+     *
+     * @return Closure(string): bool
+     */
+    public static function limitedByAccess(\Illuminate\Contracts\Container\Container $app): Closure
+    {
+        return static function (string $actor) use ($app): bool {
+            if (!$app->bound(self::ACCESS_READER)) {
+                return true;
+            }
+            $area = $app->make(self::ACCESS_READER)->adminArea($actor, self::HISTORY_READ);
+            if ($area->whole) {
+                return false;
+            }
+            if (!$area->isEmpty()) {
+                return true;
+            }
+
+            return !$app->bound(self::ACCESS_NODE_GRANTS)
+                || $app->make(self::ACCESS_NODE_GRANTS)->allowsThroughNodeGrants($actor, self::HISTORY_READ) === true;
+        };
     }
 
     /**

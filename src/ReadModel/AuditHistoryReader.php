@@ -95,6 +95,15 @@ final readonly class AuditHistoryReader
             ->all();
     }
 
+    /**
+     * Whether the current reader sees the history of an area only (T-041): a person whose rights come only from a
+     * space. A screen that is not narrowed itself closes to them (the journal's own page, its record port).
+     */
+    public function isLimited(): bool
+    {
+        return $this->openSubjects !== null && ($this->openSubjects)() !== null;
+    }
+
     /** One event of the history by its id, read through the same allowlist; null when there is none. */
     public function find(int $id): ?array
     {
