@@ -26,4 +26,8 @@ return [
     // Who and what the history names: each package that owns a kind of reference (people, pages…) pushes the class
     // that names it (implementing Larena\Audit\Contracts\AuditReferenceNames); the rest stay raw references.
     'reference_names' => [],
+    // Which events a person whose rights come only from a space sees (T-041): each package that owns a kind of subject
+    // pushes the class that says which of its subjects lie in the person's area (implementing
+    // Larena\Audit\Contracts\AuditHistoryArea); such a person sees the events of those subjects only, and none without one.
+    'history_areas' => [],
 ];

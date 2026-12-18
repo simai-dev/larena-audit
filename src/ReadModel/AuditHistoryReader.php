@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Larena\Audit\ReadModel;
 
+use Closure;
 use Illuminate\Database\ConnectionInterface;
+use Illuminate\Database\Query\Builder;
 use JsonException;
 use stdClass;
 
@@ -15,18 +17,23 @@ final readonly class AuditHistoryReader
      *        for the history (config `larena-audit.history_sources`): every event whose type starts with `prefix`, named by
      *        `label`, a translation key of the declaring package; `words`, a translation group of it, says each event in
      *        a sentence (its key: the type with dots as underscores)
+     * @param (Closure(): ?list<string>)|null $openSubjects the subjects whose events the current reader may see, asked at
+     *        every read: null when the reader is not limited (the administrator of the whole site), else the exact
+     *        subjects — none for a person limited to a space whose objects no package names (T-041,
+     *        AuditServiceProvider::openSubjects()). Every read narrows by it: the list, its count, one event by its id.
      */
     public function __construct(
         private ConnectionInterface $connection,
         private int $limit = 100,
         private array $sources = [],
+        private ?Closure $openSubjects = null,
     ) {
     }
 
     /** @return list<array<string, mixed>> */
     public function events(): array
     {
-        return $this->connection->table('larena_audit_events')
+        return $this->narrowed($this->connection->table('larena_audit_events'))
             ->where(function ($query): void {
                 $query->whereIn('event_type', self::FILE_EVENTS)->orWhere('event_type', 'like', 'auth.%')
                     ->orWhere('event_type', 'like', 'access.%')
@@ -57,7 +64,7 @@ final readonly class AuditHistoryReader
      */
     public function history(bool $security = false, int $limit = 100, ?string $subject = null): array
     {
-        $query = $this->connection->table('larena_audit_events');
+        $query = $this->narrowed($this->connection->table('larena_audit_events'));
         if ($subject !== null && $subject !== '') {
             $query->where('subject', $subject);
         }
@@ -88,10 +95,19 @@ final readonly class AuditHistoryReader
             ->all();
     }
 
+    /**
+     * Whether the current reader sees the history of an area only (T-041): a person whose rights come only from a
+     * space. A screen that is not narrowed itself closes to them (the journal's own page, its record port).
+     */
+    public function isLimited(): bool
+    {
+        return $this->openSubjects !== null && ($this->openSubjects)() !== null;
+    }
+
     /** One event of the history by its id, read through the same allowlist; null when there is none. */
     public function find(int $id): ?array
     {
-        $event = $id < 1 ? null : $this->connection->table('larena_audit_events')->where('id', $id)->first();
+        $event = $id < 1 ? null : $this->narrowed($this->connection->table('larena_audit_events'))->where('id', $id)->first();
 
         return $event instanceof stdClass ? $this->presentGeneric($event) : null;
     }
@@ -109,6 +125,22 @@ final readonly class AuditHistoryReader
     }
 
     private const array FILE_EVENTS = ['file_uploaded', 'file_metadata_updated', 'file_deleted', 'file_used'];
+
+    /**
+     * The events the current reader may see (T-041): all for a reader who is not limited; for a person limited to a
+     * space, those of the subjects of their area only, and none when no subject is open. An event outside is not
+     * there for them: not in the list, not counted, not found by its id.
+     */
+    private function narrowed(Builder $query): Builder
+    {
+        $open = $this->openSubjects === null ? null : ($this->openSubjects)();
+        if ($open === null) {
+            return $query;
+        }
+        $open = array_values(array_unique(array_filter($open, static fn (string $subject): bool => $subject !== '')));
+
+        return $open === [] ? $query->whereRaw('1 = 0') : $query->whereIn('subject', $open);
+    }
 
     /** @return array<string, mixed> */
     private function presentGeneric(stdClass $event): array

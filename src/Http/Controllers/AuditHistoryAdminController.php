@@ -18,6 +18,11 @@ final readonly class AuditHistoryAdminController
 
     public function __invoke(AuditHistoryReader $history, AuditHistoryPresenter $presenter, Router $router, Request $request): View|RedirectResponse
     {
+        // A person whose rights come only from a space reads the journal in «История» only, narrowed to their area: this
+        // page is not there for them, whatever it would show (security review of T-041, B-4).
+        if ($history->isLimited()) {
+            abort(404);
+        }
         // With the admin's «История» the events are shown there, in words, beside the runs; this address leads to it. An
         // event's record panel, asked by its part, still answers here.
         if ($router->has(self::HISTORY_ROUTE) && !$request->headers->has('X-Larena-Fragment') && !$request->query->has('record_id')) {
