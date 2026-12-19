@@ -95,14 +95,17 @@ final class AuditServiceProvider extends ServiceProvider
         if (!class_exists($reader) && !$app->bound($reader)) {
             return null;
         }
-        // The person as Access names them at the check (AccessOperationAuthorizer): the entry's actor, else the signed-in
-        // user.
+        // The person as Access names them at the check (AccessOperationAuthorizer): the entry's actor under the attribute
+        // larena/auth names (larena-auth.admin_entry.access_actor_attribute), else the signed-in user.
         $actorOf = static function () use ($app): ?string {
             $request = $app->bound('request') ? $app->make('request') : null;
             if (!$request instanceof \Illuminate\Http\Request) {
                 return null;
             }
-            $actor = trim((string) $request->attributes->get('larena_access_actor', ''));
+            $attribute = $app->make(ConfigRepository::class)->get('larena-auth.admin_entry.access_actor_attribute', 'larena_access_actor');
+            $attribute = is_string($attribute) && trim($attribute) !== '' ? $attribute : 'larena_access_actor';
+            $named = $request->attributes->get($attribute, '');
+            $actor = is_string($named) ? trim($named) : '';
             if ($actor !== '') {
                 return $actor;
             }
