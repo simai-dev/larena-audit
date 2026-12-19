@@ -131,6 +131,23 @@ final class AuditHistoryAreaTest extends TestCase
         $seen('user:author');
         self::assertSame(1, $access->asked, 'the area was read more than once in a request');
 
+        // The person under the attribute larena/auth names: renamed, the narrowing goes on and the old name is not read.
+        $this->app['config']->set('larena-auth.admin_entry.access_actor_attribute', 'larena_person');
+        $renamed = function (string $actor, string $old = ''): array {
+            $request = \Illuminate\Http\Request::create('/admin/history');
+            $request->attributes->set('larena_person', $actor);
+            if ($old !== '') {
+                $request->attributes->set('larena_access_actor', $old);
+            }
+            $this->app->instance('request', $request);
+            $reader = $this->app->make(AuditHistoryReader::class);
+
+            return [array_column([...$reader->history(), ...$reader->history(true)], 'id'), $reader->isLimited()];
+        };
+        self::assertSame([[3, 1], true], $renamed('user:author'), 'a renamed attribute lost the narrowing');
+        self::assertSame([[5, 3, 2, 1, 6, 4], false], $renamed('user:admin', 'user:author'), 'the old attribute was read');
+        $this->app['config']->set('larena-auth.admin_entry.access_actor_attribute', 'larena_access_actor');
+
         // Access installed, its node grants not bound: an empty area fails closed.
         $this->app->offsetUnset(AuditServiceProvider::ACCESS_NODE_GRANTS);
         self::assertSame([[], true], $seen('user:stranger'));
