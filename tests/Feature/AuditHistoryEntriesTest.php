@@ -42,6 +42,7 @@ final class AuditHistoryEntriesTest extends TestCase
         $this->insertEvent(1, 'storage.record.created', ['operation' => 'create', 'version' => 2], 'larena/storage', 'storage_record');
         $this->insertEvent(2, 'access.operation.denied', ['status' => 'denied'], 'larena/access', 'access', 'user:admin_identity:2');
         $this->insertEvent(3, 'storage.schema.version_rejected', ['reason' => 'incompatible'], 'larena/storage', 'storage_schema', 'system:installer');
+        $this->insertEvent(4, 'access.staff_site.recorded', ['site_ref' => 'site:main', 'reason' => 'role_given'], 'larena/access', 'access');
 
         $reader = $this->app->make(AuditHistoryReader::class);
         $presenter = $this->app->make(AuditHistoryPresenter::class);
@@ -73,6 +74,7 @@ final class AuditHistoryEntriesTest extends TestCase
         $rejected = $of('3');
         self::assertSame('failed', $rejected['outcome']);
         self::assertNotSame('user:admin_identity:1', $rejected['actor']);
+        self::assertSame('Сотруднику записан сайт', $of('4')['title']);
     }
 
     /**
