@@ -72,6 +72,7 @@ return [
             'file_used' => 'File used on a page',
             'access_operation_denied' => 'Access refused',
             'access_role_assigned' => 'Role assigned',
+            'access_staff_site_recorded' => 'Site recorded for a staff member',
             'access_role_bootstrap_assigned' => 'First role assigned',
             'access_role_mutation_denied' => 'Role change refused',
             'access_role_read_denied' => 'Roles view refused',
