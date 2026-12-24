@@ -73,6 +73,7 @@ return [
             'access_operation_denied' => 'Отказано в доступе',
             'access_role_assigned' => 'Назначена роль',
             'access_staff_site_recorded' => 'Сотруднику записан сайт',
+            'access_service_site_recorded' => 'Сервису записан сайт',
             'access_role_bootstrap_assigned' => 'Назначена первая роль',
             'access_role_mutation_denied' => 'Отказано в изменении роли',
             'access_role_read_denied' => 'Отказано в просмотре ролей',
