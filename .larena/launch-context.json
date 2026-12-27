@@ -50,7 +50,10 @@
     ".github/workflows/larena-package-ci.yml",
     "CHANGELOG.md",
     "src/Contracts/AuditHistoryArea.php",
-    "tests/Feature/AuditHistoryAreaTest.php"
+    "tests/Feature/AuditHistoryAreaTest.php",
+    "src/Contracts/AuditSinkTogether.php",
+    "src/Runtime/AuditEventPipeline.php",
+    "tests/Unit/DatabaseAuditSinkTest.php"
   ],
   "forbidden_files": [
     "database/*",
@@ -126,6 +129,9 @@
     ".github/workflows/larena-package-ci.yml",
     "CHANGELOG.md",
     "src/Contracts/AuditHistoryArea.php",
-    "tests/Feature/AuditHistoryAreaTest.php"
+    "tests/Feature/AuditHistoryAreaTest.php",
+    "src/Contracts/AuditSinkTogether.php",
+    "src/Runtime/AuditEventPipeline.php",
+    "tests/Unit/DatabaseAuditSinkTest.php"
   ]
 }
