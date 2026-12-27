@@ -1,5 +1,6 @@
 # Changelog
 
+- Несколько событий можно записать в журнал одним запросом: `AuditEventPipeline::routeAll()` и `AuditSinkTogether`. Проверки, скрытие значений, порядок и строки те же, что у `route()`; если одно событие отклонено, не пишется ни одно. Приёмник без `AuditSinkTogether` получает события по одному. Тест `DatabaseAuditSinkTest`.
 - «История» называет событие `access.service_site.recorded` словами: «Сервису записан сайт» (en: «Site recorded for a service»). Тест `AuditHistoryEntriesTest`.
 - «История» называет событие `access.staff_site.recorded` словами: «Сотруднику записан сайт» (en: «Site recorded for a staff member»). Тест `AuditHistoryEntriesTest`.
 - T-041, ревью безопасности: человек, для которого журнал сужается до области, читается из атрибута, который называет larena/auth (`larena-auth.admin_entry.access_actor_attribute`, по умолчанию `larena_access_actor`), а не из строки `larena_access_actor`: если атрибут переименован в настройке, сужение журнала продолжает работать, а старое имя не читается. Тест `AuditHistoryAreaTest::testTheProvidersDecisionFailsClosed`.

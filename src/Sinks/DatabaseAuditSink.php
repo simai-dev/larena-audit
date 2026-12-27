@@ -9,12 +9,15 @@ use JsonException;
 use Larena\Audit\Contracts\AuditEvent;
 use Larena\Audit\Contracts\AuditEventDescriptor;
 use Larena\Audit\Contracts\AuditOnBehalf;
-use Larena\Audit\Contracts\AuditSink;
+use Larena\Audit\Contracts\AuditSinkTogether;
 use Illuminate\Container\Container;
 use Throwable;
 
-final readonly class DatabaseAuditSink implements AuditSink
+final readonly class DatabaseAuditSink implements AuditSinkTogether
 {
+    /** Rows of one insert: twelve values each, far below a driver's limit of placeholders. */
+    private const TOGETHER = 200;
+
     public function __construct(private ConnectionInterface $connection, private ?AuditOnBehalf $onBehalf = null)
     {
     }
@@ -27,7 +30,24 @@ final readonly class DatabaseAuditSink implements AuditSink
     /** @throws JsonException */
     public function write(AuditEvent $event): void
     {
-        $this->connection->table('larena_audit_events')->insert([
+        $this->connection->table('larena_audit_events')->insert($this->row($event));
+    }
+
+    /** @throws JsonException */
+    public function writeAll(array $events): void
+    {
+        foreach (array_chunk(array_map($this->row(...), $events), self::TOGETHER) as $rows) {
+            $this->connection->table('larena_audit_events')->insert($rows);
+        }
+    }
+
+    /**
+     * @return array<string, string|null>
+     * @throws JsonException
+     */
+    private function row(AuditEvent $event): array
+    {
+        return [
             'source_package' => $event->sourcePackage,
             'category' => $event->category,
             'event_type' => $event->type,
@@ -39,7 +59,7 @@ final readonly class DatabaseAuditSink implements AuditSink
             'occurred_at' => $event->occurredAt->format('Y-m-d H:i:s.u'),
             'payload' => json_encode($this->payload($event), JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES),
             'created_at' => $event->occurredAt->format('Y-m-d H:i:s.u'),
-        ]);
+        ];
     }
 
     /**

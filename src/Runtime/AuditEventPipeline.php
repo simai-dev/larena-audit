@@ -9,6 +9,7 @@ use Larena\Audit\Contracts\AuditEvent;
 use Larena\Audit\Contracts\AuditEventDescriptor;
 use Larena\Audit\Contracts\AuditRedactor;
 use Larena\Audit\Contracts\AuditSink;
+use Larena\Audit\Contracts\AuditSinkTogether;
 
 final readonly class AuditEventPipeline
 {
@@ -23,18 +24,58 @@ final readonly class AuditEventPipeline
 
     public function route(AuditEventDescriptor $descriptor, AuditEvent $event): AuditEvent
     {
+        [$sinks, $redacted] = $this->prepared($descriptor, $event);
+        foreach ($sinks as $sink) {
+            $sink->write($redacted);
+        }
+
+        return $redacted;
+    }
+
+    /**
+     * Several events, each checked and redacted as route() does, in their order. A sink that keeps several at once
+     * ({@see AuditSinkTogether}) gets them in one write; any other, one after another. Nothing is written when one of
+     * them is refused.
+     *
+     * @param list<array{0: AuditEventDescriptor, 1: AuditEvent}> $events
+     */
+    public function routeAll(array $events): void
+    {
+        $accepted = [];
+        foreach ($events as [$descriptor, $event]) {
+            [$sinks, $redacted] = $this->prepared($descriptor, $event);
+            foreach (array_keys($sinks) as $index) {
+                $accepted[$index][] = $redacted;
+            }
+        }
+        ksort($accepted);
+        foreach ($accepted as $index => $written) {
+            $sink = $this->sinks[$index];
+            if ($sink instanceof AuditSinkTogether) {
+                $sink->writeAll($written);
+                continue;
+            }
+            foreach ($written as $event) {
+                $sink->write($event);
+            }
+        }
+    }
+
+    /** @return array{0: array<int, AuditSink>, 1: AuditEvent} the sinks that take the event, by their place, and what they get */
+    private function prepared(AuditEventDescriptor $descriptor, AuditEvent $event): array
+    {
         $this->assertDescriptorMatchesEvent($descriptor, $event);
 
-        $acceptedSinks = array_values(array_filter(
+        $acceptedSinks = array_filter(
             $this->sinks,
             static fn (AuditSink $sink): bool => $sink->accepts($descriptor),
-        ));
+        );
 
         if ($acceptedSinks === []) {
             throw new InvalidArgumentException('No audit sink accepts the event descriptor.');
         }
 
-        $redactedEvent = AuditEvent::create(
+        return [$acceptedSinks, AuditEvent::create(
             sourcePackage: $event->sourcePackage,
             category: $event->category,
             type: $event->type,
@@ -49,13 +90,7 @@ final readonly class AuditEventPipeline
                 $descriptor->redactedPayloadFields(),
                 $descriptor->forbiddenPayloadFields(),
             ),
-        );
-
-        foreach ($acceptedSinks as $sink) {
-            $sink->write($redactedEvent);
-        }
-
-        return $redactedEvent;
+        )];
     }
 
     private function assertDescriptorMatchesEvent(AuditEventDescriptor $descriptor, AuditEvent $event): void

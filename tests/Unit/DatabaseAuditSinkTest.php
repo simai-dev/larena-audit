@@ -91,6 +91,53 @@ try {
     );
     assert_database_audit_true($row->event_type === 'docara.page.published', 'Event type must persist.');
 
+    // Several events in one write are the rows each would be on its own; one that is refused leaves none.
+    $events = [];
+    foreach (['first' => '2026-12-25 10:00:00.000001', 'second' => '2026-12-25 10:00:00.000002', 'third' => '2026-12-25 10:00:00.000003'] as $slug => $time) {
+        $events[] = [$descriptor, AuditEvent::create(
+            sourcePackage: 'larena/docara',
+            category: 'content',
+            type: 'docara.page.published',
+            actor: 'user:admin_identity:1',
+            subject: 'docara:page:' . $slug,
+            severity: AuditSeverity::Info,
+            retentionClass: AuditRetentionClass::Operational,
+            correlationId: 'docara-publish-2',
+            payload: ['slug' => $slug, 'token' => 'must-not-persist'],
+            occurredAt: new DateTimeImmutable($time),
+        )];
+    }
+    $rows = static fn (): array => array_map(static fn (object $row): array => array_diff_key((array) $row, ['id' => 0]),
+        $reconnected->table('larena_audit_events')->where('correlation_id', 'docara-publish-2')->orderBy('id')->get()->all());
+    $again = new AuditEventPipeline(new DefaultAuditRedactor(), [new DatabaseAuditSink($reconnected)]);
+    foreach ($events as [$of, $event]) {
+        $again->route($of, $event);
+    }
+    $apart = $rows();
+    $reconnected->table('larena_audit_events')->where('correlation_id', 'docara-publish-2')->delete();
+    $reconnected->enableQueryLog();
+    $again->routeAll($events);
+    assert_database_audit_true(count($reconnected->getQueryLog()) === 1, 'Events written together must take one write.');
+    $reconnected->disableQueryLog();
+    assert_database_audit_true(count($apart) === 3 && $rows() === $apart, 'Events written together must be the rows written one by one.');
+    $refused = false;
+    try {
+        $again->routeAll([$events[0], [$descriptor, AuditEvent::create(
+            sourcePackage: 'larena/docara',
+            category: 'content',
+            type: 'docara.page.published',
+            actor: 'user:admin_identity:1',
+            subject: 'docara:page:refused',
+            severity: AuditSeverity::Info,
+            retentionClass: AuditRetentionClass::Operational,
+            correlationId: 'docara-publish-2',
+            payload: ['password' => 'secret'],
+        )]]);
+    } catch (InvalidArgumentException) {
+        $refused = true;
+    }
+    assert_database_audit_true($refused && $rows() === $apart, 'A refused event must leave none of those with it.');
+
     $migration->down();
     assert_database_audit_true(!Schema::hasTable('larena_audit_events'), 'Audit rollback must remove its table.');
 } finally {
